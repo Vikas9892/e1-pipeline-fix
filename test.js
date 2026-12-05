@@ -236,4 +236,52 @@ console.log("Running E1 pipeline tests...\n");
   console.log("✓ Authoritative input.json test passed");
 }
 
+// Test 13: Edge cases beyond the visible suite
+{
+  // Nested structural dedup: key order ignored, array order and value types respected
+  const dedup = processEvents({
+    assessment_day: 10,
+    decisions: { X: { maturity_day: 5, target_amount_inr: 500 } },
+    events: [
+      { event_id: "n1", decision_id: "X", type: "note", day: 1, meta: { a: 1, b: [1, 2] } },
+      { meta: { b: [1, 2], a: 1 }, type: "note", day: 1, decision_id: "X", event_id: "n1" },
+      { event_id: "n1", decision_id: "X", type: "note", day: 1, meta: { a: 1, b: [2, 1] } },
+      { event_id: "n1", decision_id: "X", type: "note", day: 1, meta: { a: "1", b: [1, 2] } }
+    ]
+  });
+  assert.equal(dedup.history.length, 1);
+  assert.deepEqual(dedup.exceptions.map((x) => x.reason), ["conflicting_event_payload", "conflicting_event_payload"]);
 
+  // Corrections: wrong decision, correction before outcome day, and correction arriving before its outcome
+  const corr = processEvents({
+    assessment_day: 10,
+    decisions: { X: { maturity_day: 5, target_amount_inr: 500 }, Y: { maturity_day: 5, target_amount_inr: 500 } },
+    events: [
+      { event_id: "c0", decision_id: "X", type: "approve", day: 1 },
+      { event_id: "c1", decision_id: "X", type: "outcome", day: 6, grade: "win" },
+      { event_id: "c2", decision_id: "Y", type: "correction", day: 7, grade: "loss", supersedes: "c1" },
+      { event_id: "c3", decision_id: "X", type: "correction", day: 5, grade: "loss", supersedes: "c1" },
+      { event_id: "c4", decision_id: "X", type: "correction", day: 8, grade: "loss", supersedes: "c5" },
+      { event_id: "c5", decision_id: "X", type: "outcome", day: 8, grade: "win" }
+    ]
+  });
+  assert.equal(corr.queue.find((d) => d.decision_id === "X").grade, "win");
+  assert.deepEqual(corr.exceptions.map((x) => x.event_id).sort(), ["c2", "c3", "c4"]);
+
+  // Unknown type and malformed events are reported, not silently applied
+  const bad = processEvents({
+    assessment_day: 10,
+    decisions: { X: { maturity_day: 5, target_amount_inr: 500 } },
+    events: [
+      { event_id: "m1", decision_id: "X", type: "refund", day: 1 },
+      { event_id: "m2", decision_id: "X", type: "execute", day: 1, amount_inr: "100" },
+      { event_id: "m3", decision_id: "Z", type: "approve", day: 1 }
+    ]
+  });
+  assert.equal(bad.history.length, 0);
+  assert.deepEqual(bad.exceptions.map((x) => x.reason), ["unrecognized_event_type", "malformed_event", "malformed_event"]);
+  assert.equal(bad.queue[0].execution_total_inr, 0);
+  console.log("✓ Edge case test passed");
+}
+
+console.log("\nAll tests passed successfully!");

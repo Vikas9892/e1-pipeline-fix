@@ -1,0 +1,17 @@
+Running E1 pipeline tests...
+
+✓ Replay deduplication test passed
+✓ Conflicting duplicate test passed
+✓ Inert note test passed
+✓ Partial execution test passed
+✓ Immature outcome test passed
+✓ Valid correction test passed
+✓ Invalid correction test passed
+✓ Same-day correction test passed
+✓ Future outcome/correction test passed
+✓ Over-target boundary test passed
+✓ Unapproved review_reason test passed
+✓ Authoritative input.json test passed
+✓ Edge case test passed
+
+All tests passed successfully!
