@@ -16,6 +16,15 @@ node pipeline.js
 
 `pipeline.js` reads `input.json`, prints the result, and writes the formatted output to `output.json`. The test suite covers the supplied cases and additional edge cases.
 
+## What I changed
+
+- Added structural event deduplication that ignores object key order, preserves array order and JSON value types, and reports conflicting reuse of an event ID.
+- Made notes history-only events so their text cannot change decision state.
+- Added maturity and assessment-day gating for grades, plus deterministic selection of the latest eligible outcome.
+- Added correction validation so only a prior outcome for the same decision can be superseded; invalid targets are reported.
+- Added validation and exceptions for unknown event types and malformed events.
+- Expanded the tests to cover replay conflicts, corrections, maturity boundaries, review reasons, and malformed input.
+
 ## Processing behavior
 
 - **Event IDs:** Structurally identical replays are ignored. If an event ID is reused with a different payload, the conflict is reported and the first payload is retained.
