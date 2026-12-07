@@ -1,24 +1,38 @@
-# E1 Broken Pipeline: fix
+# E1 Decision Pipeline
 
-Node.js 20+ with no dependencies and no network access.
+A dependency-free Node.js implementation of the E1 decision-event pipeline. It processes decision events, produces an append-only event history and a per-decision summary, and reports invalid or conflicting input.
+
+## Requirements
+
+- Node.js 20 or later
+- No third-party packages or network access required
+
+## Run
 
 ```bash
-node test.js        # 12 provided tests + 1 edge-case block
-node pipeline.js    # prints the result and writes output.json
+node test.js
+node pipeline.js
 ```
 
-## What I changed
+`pipeline.js` reads `input.json`, prints the result, and writes the formatted output to `output.json`. The test suite covers the supplied cases and additional edge cases.
 
-**Dedup.** Each event is turned into a canonical string: object keys are sorted recursively, arrays keep their order, and values keep their JSON types, so `1` and `"1"` are different. The first event with a given `event_id` wins. An identical replay is dropped silently. A different payload under the same ID is reported as `conflicting_event_payload` and never overwrites the first.
+## Processing behavior
 
-**Notes.** A note is kept in history and does nothing else. Note text is never read, so instructions inside it do nothing. input.json gives 9 history rows.
+- **Event IDs:** Structurally identical replays are ignored. If an event ID is reused with a different payload, the conflict is reported and the first payload is retained.
+- **History:** Valid events are recorded once, in arrival order. Corrections are appended; they do not modify the original outcome row.
+- **Notes:** Notes remain in history but do not affect decision state.
+- **Maturity and grades:** A decision is graded only when `assessment_day >= maturity_day`. Eligible outcomes are dated on or before the assessment day. A valid correction can supersede an earlier outcome for the selected grade.
+- **Corrections:** A correction must reference an earlier outcome for the same decision and fall between the outcome day and assessment day, inclusive. Invalid correction targets are reported.
+- **Review reasons:** The pipeline reports `immature` first, then `unapproved` for unapproved execution or outcome activity, then `over_target` when approved execution exceeds the target.
+- **Invalid events:** Unknown event types and malformed events are reported as exceptions and excluded from processing.
 
-**Maturity.** If `assessment_day < maturity_day`, grade is null and the reason is `immature`. Otherwise the grade candidates are outcomes with `day <= assessment_day` plus valid corrections. They're sorted by day, ties go to arrival order, and the last one wins. Review reasons are checked in this order: immature, then unapproved (spend or an outcome without approval), then over_target (strictly above target).
+Approval and execution events count regardless of their event day; the assessment-day cutoff applies to grades.
 
-**Corrections.** A correction is valid when its target is an outcome that arrived earlier, belongs to the same decision, and has `outcome.day <= correction.day <= assessment_day`. A failing correction is logged as `invalid_correction_target`. Corrections on an immature decision are just held, with no exception, because `immature` already flags the decision.
+## Files
 
-**History.** History is append-only, in arrival order, one row per unique valid event. A correction never edits the outcome row it replaces.
-
-**Bad input.** Unknown types and malformed events (unknown decision, bad day, amount or grade) are reported as exceptions and never touch state.
-
-Execute and approve events count on any day; only grades are limited by day.
+- `pipeline.js` — pipeline implementation and command-line entry point
+- `input.json` — sample assessment input
+- `output.json` — generated sample result
+- `schema.json` — output shape
+- `test.js` — assertions for provided scenarios and edge cases
+- `test-log.txt` — sample successful test run
